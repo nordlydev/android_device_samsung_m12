@@ -89,12 +89,12 @@ jobs:
       - name: Clone M12 device tree
         working-directory: android
         run: |
-          git clone \
-            --depth=1 \
-            --single-branch \
-            --branch "$DEVICE_TREE_BRANCH" \
-            "https://github.com/${GITHUB_REPOSITORY}.git" \
-            "$DEVICE_TREE_PATH"
+git clone \
+  --depth=1 \
+  --single-branch \
+  --branch "$DEVICE_TREE_BRANCH" \
+  https://github.com/twrpdtgen/android_device_samsung_m12.git \
+  "$DEVICE_TREE_PATH"
 
           cd "$DEVICE_TREE_PATH"
           git lfs pull || true
