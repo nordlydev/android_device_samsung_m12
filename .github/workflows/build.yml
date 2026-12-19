@@ -1,325 +1,133 @@
-name: Build TWRP M12 - Debug
+
+name: Build TWRP for Samsung Galaxy M12
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
 
-    env:
-      DEVICE_TREE_URL: https://github.com/twrpdtgen/android_device_samsung_m12.git
-      DEVICE_TREE_BRANCH: m12nsxx-user-13-TP1A.220624.014-M127FXXS9DXJ3-release-keys
-      DEVICE_TREE_PATH: device/samsung/m12
-      MANIFEST_URL: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git
-      MANIFEST_BRANCH: twrp-12.1
-
     steps:
-      - name: System diagnostics
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
         run: |
-          echo "::group::System information"
-          uname -a
-          cat /etc/os-release
-          echo "::endgroup::"
-
-          echo "::group::Disk space"
-          df -h
-          echo "::endgroup::"
-
-          echo "::group::Memory"
-          free -h
-          echo "::endgroup::"
-
-          echo "::group::CPU"
-          nproc
-          echo "::endgroup::"
-
-      - name: Verify upstream repository and branch
-        shell: bash
-        run: |
-          set -euxo pipefail
-
-          echo "Repository: $DEVICE_TREE_URL"
-          echo "Branch: $DEVICE_TREE_BRANCH"
-
-          git --version
-
-          echo "Checking exact branch..."
-
-          if ! git ls-remote --exit-code --heads \
-            "$DEVICE_TREE_URL" \
-            "refs/heads/$DEVICE_TREE_BRANCH"; then
-
-            echo "::error::Device tree branch not found or repository inaccessible!"
-
-            echo "Available branches:"
-            git ls-remote --heads "$DEVICE_TREE_URL" || true
-
-            exit 1
-          fi
-
-          echo "Branch verified successfully."
-
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/hostedtoolcache
-
-          sudo apt-get clean
-
-          df -h
-
-      - name: Install build dependencies
-        shell: bash
-        run: |
-          set -euxo pipefail
-
           sudo apt-get update
-
           sudo apt-get install -y \
             bc bison build-essential ccache curl flex \
-            g++-multilib gcc-multilib git git-lfs \
-            gnupg gperf imagemagick lib32ncurses5-dev \
-            lib32readline-dev lib32z1-dev liblz4-tool \
-            libncurses5-dev libsdl1.2-dev libssl-dev \
-            libxml2 libxml2-utils lzop pngcrush \
-            rsync schedtool squashfs-tools unzip \
-            xsltproc zip zlib1g-dev python3 \
+            g++-multilib gcc-multilib git git-lfs gnupg \
+            gperf imagemagick lib32ncurses-dev lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+            lzop pngcrush rsync schedtool squashfs-tools \
+            unzip xz-utils zip zlib1g-dev python3 python-is-python3 \
             openjdk-11-jdk
 
-          java -version
-          git lfs version
-          python3 --version
-
-      - name: Install repo
-        shell: bash
+      - name: Configure Git
         run: |
-          set -euxo pipefail
-
-          mkdir -p "$HOME/bin"
-
-          curl -fL \
-            https://storage.googleapis.com/git-repo-downloads/repo \
-            -o "$HOME/bin/repo"
-
-          chmod +x "$HOME/bin/repo"
-
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-
-      - name: Initialize TWRP source
-        working-directory: .
-        shell: bash
-        run: |
-          set -euxo pipefail
-
-          mkdir -p android
-          cd android
-
-          git config --global user.name "GitHub Actions"
+          git config --global user.name "RedMituTech"
           git config --global user.email "actions@github.com"
 
-          repo init \
-            -u "$MANIFEST_URL" \
-            -b "$MANIFEST_BRANCH" \
-            --depth=1 \
-            --no-clone-bundle
-
-      - name: Sync TWRP source
-        working-directory: android
-        shell: bash
+      - name: Install repo
         run: |
-          set -euxo pipefail
+          mkdir -p "$HOME/bin"
+          curl https://storage.googleapis.com/git-repo-downloads/repo \
+            -o "$HOME/bin/repo"
+          chmod a+x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
 
-          repo sync \
-            -c \
-            --force-sync \
-            --no-clone-bundle \
-            --no-tags \
-            -j2 \
-            2>&1 | tee ../repo-sync.log
+      - name: Initialize TWRP manifest
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/twrp"
+          cd "$GITHUB_WORKSPACE/twrp"
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
+            -b twrp-12.1
 
-          df -h
+      - name: Sync sources
+        run: |
+          cd "$GITHUB_WORKSPACE/twrp"
+          repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
 
       - name: Clone M12 device tree
-        working-directory: android
-        shell: bash
         run: |
-          set -euxo pipefail
+          cd "$GITHUB_WORKSPACE/twrp"
+          git clone \
+            -b m12nsxx-user-13-TP1A.220624.014-M127FXXS9DXJ3-release-keys \
+            https://github.com/twrpdtgen/android_device_samsung_m12.git \
+            device/samsung/m12
 
-          echo "===== DEVICE TREE DEBUG ====="
-          echo "URL: $DEVICE_TREE_URL"
-          echo "BRANCH: $DEVICE_TREE_BRANCH"
-          echo "PATH: $DEVICE_TREE_PATH"
-
-          pwd
-          ls -la
-
-          GIT_TRACE=1 git clone \
-            --verbose \
-            --depth=1 \
-            --single-branch \
-            --branch "$DEVICE_TREE_BRANCH" \
-            "$DEVICE_TREE_URL" \
-            "$DEVICE_TREE_PATH" \
-            2>&1 | tee ../device-clone.log
-
-          cd "$DEVICE_TREE_PATH"
-
-          echo "===== GIT STATUS ====="
-          git status
-          git branch -a
-          git log -1 --oneline
-          git remote -v
-
-          echo "===== DEVICE TREE FILES ====="
-          ls -lah
-          find . -maxdepth 2 -type f | sort
-
-      - name: Validate device tree
-        working-directory: android
-        shell: bash
+      - name: Prepare device tree
         run: |
-          set -euxo pipefail
+          cd "$GITHUB_WORKSPACE/twrp/device/samsung/m12"
 
-          cd "$DEVICE_TREE_PATH"
+          # Remove obsolete device setup script
+          rm -f vendorsetup.sh
 
-          for file in \
-            BoardConfig.mk \
-            recovery.fstab
-          do
-            if [ ! -f "$file" ]; then
-              echo "::error::Missing required file: $file"
-              exit 1
-            fi
-          done
-
-          echo "===== BOARD CONFIG ====="
-          cat BoardConfig.mk
-
-          echo "===== PRODUCT CONFIG ====="
-          ls -l *.mk || true
-
-          echo "===== RECOVERY FSTAB ====="
-          cat recovery.fstab
-
-          echo "===== PREBUILT FILES ====="
-          ls -lah prebuilt/ || true
-
-      - name: Prepare TWRP product
-        working-directory: android
-        shell: bash
-        run: |
-          set -euxo pipefail
-
-          cd "$DEVICE_TREE_PATH"
-
-          if [ ! -f twrp_m12.mk ]; then
-            echo "::warning::Creating TWRP product configuration"
-
-            cat > twrp_m12.mk <<'EOF'
-          $(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
-          $(call inherit-product, vendor/twrp/config/common.mk)
-
-          PRODUCT_DEVICE := m12
-          PRODUCT_NAME := twrp_m12
-          PRODUCT_BRAND := samsung
-          PRODUCT_MODEL := SM-M127F
-          PRODUCT_MANUFACTURER := samsung
-          EOF
+          # Verify 64-bit app configuration
+          if ! grep -q '^TARGET_SUPPORTS_64_BIT_APPS := false$' BoardConfig.mk; then
+            echo 'TARGET_SUPPORTS_64_BIT_APPS := false' >> BoardConfig.mk
           fi
 
-          cat > AndroidProducts.mk <<'EOF'
-          PRODUCT_MAKEFILES := \
-              $(LOCAL_DIR)/twrp_m12.mk
+          echo "=== BoardConfig ABI setting ==="
+          grep -n 'TARGET_SUPPORTS_64_BIT_APPS' BoardConfig.mk
 
-          COMMON_LUNCH_CHOICES := \
-              twrp_m12-eng
-          EOF
+          echo "=== Device product files ==="
+          ls -la *mk
 
-          cat AndroidProducts.mk
-          cat twrp_m12.mk
-
-      - name: Build TWRP recovery
-        working-directory: android
-        shell: bash
+      - name: Configure build
         run: |
-          set -eo pipefail
-
+          cd "$GITHUB_WORKSPACE/twrp"
           source build/envsetup.sh
-
           lunch twrp_m12-eng
 
-          echo "===== BUILD START ====="
-
-          mka -j2 recoveryimage \
-            2>&1 | tee ../twrp-build.log
+      - name: Build recovery
+        run: |
+          cd "$GITHUB_WORKSPACE/twrp"
+          source build/envsetup.sh
+          lunch twrp_m12-eng
+          mka -j2 recoveryimage
 
       - name: Verify recovery image
-        working-directory: android
-        shell: bash
         run: |
-          set -euxo pipefail
-
+          cd "$GITHUB_WORKSPACE/twrp"
           IMAGE="out/target/product/m12/recovery.img"
 
           if [ ! -f "$IMAGE" ]; then
-            echo "::error::Recovery image not found!"
-            find out/target/product -name recovery.img || true
+            echo "ERROR: recovery.img was not generated"
+            find out/target/product -maxdepth 3 -type f -name '*.img' 2>/dev/null
             exit 1
           fi
 
           SIZE=$(stat -c%s "$IMAGE")
-
           echo "Recovery size: $SIZE bytes"
-          echo "Maximum size: 67108864 bytes"
 
-          file "$IMAGE"
-          sha256sum "$IMAGE"
-
-          if [ "$SIZE" -gt 67108864 ]; then
-            echo "::error::Recovery exceeds partition size!"
+          if [ "$SIZE" -gt 55574528 ]; then
+            echo "ERROR: recovery exceeds configured partition size"
             exit 1
           fi
 
       - name: Package recovery
-        working-directory: android
-        shell: bash
         run: |
-          set -euxo pipefail
-
-          mkdir -p ../dist
-
-          cp out/target/product/m12/recovery.img ../dist/
-
-          cd ../dist
-
-          tar -cvf TWRP-M12-Binary9.tar recovery.img
-
-          sha256sum recovery.img \
-            TWRP-M12-Binary9.tar > SHA256SUMS.txt
-
-          ls -lh
+          cd "$GITHUB_WORKSPACE/twrp/out/target/product/m12"
+          tar -cf twrp-m12.tar recovery.img
 
       - name: Upload recovery
         uses: actions/upload-artifact@v4
         with:
-          name: TWRP-M12-Binary9
-          path: dist/
-          if-no-files-found: error
+          name: TWRP-M12
+          path: |
+            twrp/out/target/product/m12/recovery.img
+            twrp/out/target/product/m12/twrp-m12.tar
 
-      - name: Upload debug logs
-        if: always()
+      - name: Upload build logs on failure
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: TWRP-M12-debug-logs
+          name: TWRP-M12-build-logs
           path: |
-            repo-sync.log
-            device-clone.log
-            twrp-build.log
-          if-no-files-found: warn
+            twrp/out/soong.log
+            twrp/out/error.log
+            twrp/out/build_error
